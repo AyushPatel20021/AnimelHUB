@@ -1,3 +1,4 @@
+import os from 'node:os';
 import cookieParser from 'cookie-parser';
 import express from 'express';
 import { rateLimit } from 'express-rate-limit';
@@ -13,6 +14,37 @@ import supportRoutes from './routes/support.js';
 import userRoutes from './routes/users.js';
 
 const app = express();
+
+const allowedOrigins = new Set(env.corsOrigins);
+const LAN_ORIGIN_RE =
+  /^http:\/\/(10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})(:\d{1,5})?$/;
+
+function isAllowedOrigin(origin) {
+  if (!origin) return false;
+  if (allowedOrigins.has(origin)) return true;
+  if (env.isProduction || !LAN_ORIGIN_RE.test(origin)) return false;
+  try {
+    const { hostname } = new URL(origin);
+    return hostname.split('.').every((octet) => Number(octet) <= 255);
+  } catch {
+    return false;
+  }
+}
+
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  if (isAllowedOrigin(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+  }
+  if (req.method === 'OPTIONS') {
+    return res.status(204).end();
+  }
+  return next();
+});
 
 app.use(express.json({ limit: '2mb' }));
 app.use(cookieParser());
@@ -76,8 +108,17 @@ app.use((err, _req, res, _next) => {
 async function start() {
   try {
     await connectDB();
-    const server = app.listen(env.port, () => {
-      console.log(`[api] Animal-Hub server listening on http://localhost:${env.port}`);
+    const server = app.listen(env.port, '0.0.0.0', () => {
+      const lanUrls = Object.values(os.networkInterfaces())
+        .flat()
+        .filter((addr) => addr && addr.family === 'IPv4' && !addr.internal)
+        .map((addr) => `http://${addr.address}:${env.port}`);
+      console.log(`[api] Animal-Hub server listening on http://0.0.0.0:${env.port}`);
+      console.log(`[api]   Local PC:  http://localhost:${env.port}`);
+      console.log(`[api]   Emulator:  http://10.0.2.2:${env.port}`);
+      for (const url of lanUrls) {
+        console.log(`[api]   LAN/Phone: ${url}`);
+      }
     });
 
     const shutdown = async () => {

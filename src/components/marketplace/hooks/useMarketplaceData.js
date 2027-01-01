@@ -1,9 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   INITIAL_NOTIFICATION_PREFS,
   formatINR,
 } from '../../../data/marketplaceData';
 import { api } from '../../../lib/api';
+import {
+  clearSeenNotificationIds,
+  notifyNewServerNotifications,
+} from '../../../lib/notifications';
 
 export function useMarketplaceData({
   currentUser,
@@ -24,6 +28,11 @@ export function useMarketplaceData({
   const [dbError, setDbError] = useState('');
   const [publishing, setPublishing] = useState(false);
   const [lastOrder, setLastOrder] = useState(null);
+  const notificationPrefsRef = useRef(INITIAL_NOTIFICATION_PREFS);
+
+  useEffect(() => {
+    notificationPrefsRef.current = notificationPrefs;
+  }, [notificationPrefs]);
 
   const loadListings = useCallback(async () => {
     setLoadingListings(true);
@@ -45,13 +54,14 @@ export function useMarketplaceData({
       setConversations([]);
       setNotifications([]);
       setNotificationPrefs(INITIAL_NOTIFICATION_PREFS);
+      clearSeenNotificationIds();
       return;
     }
 
+    const prefs = currentUser.notificationPrefs || INITIAL_NOTIFICATION_PREFS;
     setSavedIds(currentUser.savedListingIds || []);
-    setNotificationPrefs(
-      currentUser.notificationPrefs || INITIAL_NOTIFICATION_PREFS,
-    );
+    setNotificationPrefs(prefs);
+    notificationPrefsRef.current = prefs;
 
     try {
       const [ordersRes, convsRes, notifsRes] = await Promise.all([
@@ -59,9 +69,11 @@ export function useMarketplaceData({
         api.getConversations(),
         api.getNotifications(),
       ]);
+      const nextNotifs = notifsRes.notifications || [];
       setOrders(ordersRes.orders || []);
       setConversations(convsRes.conversations || []);
-      setNotifications(notifsRes.notifications || []);
+      setNotifications(nextNotifs);
+      notifyNewServerNotifications(nextNotifs, prefs).catch(() => {});
     } catch (error) {
       setDbError(error.message);
     }
@@ -76,6 +88,26 @@ export function useMarketplaceData({
     if (!authReady) return;
     loadPrivateData();
   }, [authReady, loadPrivateData]);
+
+  useEffect(() => {
+    if (!authReady || !currentUser) return undefined;
+
+    const timer = window.setInterval(async () => {
+      if (document.visibilityState === 'hidden') return;
+      try {
+        const notifsRes = await api.getNotifications();
+        const nextNotifs = notifsRes.notifications || [];
+        setNotifications(nextNotifs);
+        notifyNewServerNotifications(nextNotifs, notificationPrefsRef.current).catch(
+          () => {},
+        );
+      } catch {
+        // Ignore transient background poll errors.
+      }
+    }, 25000);
+
+    return () => window.clearInterval(timer);
+  }, [authReady, currentUser]);
 
   const handleToggleSave = async (listingId) => {
     try {

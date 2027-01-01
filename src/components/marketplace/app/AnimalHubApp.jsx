@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import '../../../styles/marketplace.css';
 import { api } from '../../../lib/api';
+import { listenNotificationTaps } from '../../../lib/notifications';
 import AppHeader from '../layout/AppHeader';
 import BottomNav from '../layout/BottomNav';
 import { GUEST_PROFILE, HEADER_TITLES, ROOT_SCREENS } from './constants';
@@ -50,6 +51,12 @@ export default function AnimalHubApp({
     navigateToScreen,
   });
 
+  useEffect(() => {
+    return listenNotificationTaps((target) => {
+      navigateToScreen(target || 'notifications');
+    });
+  }, [navigateToScreen]);
+
   const handleBack = () => {
     if (window.history.length > 1) {
       routerNavigate(-1);
@@ -70,7 +77,7 @@ export default function AnimalHubApp({
       api
         .updateProfile({ role: nextMode })
         .then((res) => onUserChange?.(res.user))
-        .catch(() => {});
+        .catch(() => { });
     }
     if (nextMode === 'seller' && screen === 'home') {
       navigateToScreen('seller-dashboard');

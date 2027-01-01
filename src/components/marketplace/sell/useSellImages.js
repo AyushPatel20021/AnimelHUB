@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
+import { resolveAssetUrl } from '../../../lib/api';
 import { MAX_SELL_IMAGES, MAX_SELL_IMAGE_BYTES } from './sellHelpers';
 
 export function useSellImages(editingListing, onError) {
   const [existingImages, setExistingImages] = useState(() =>
     (editingListing?.imageIds || []).map((id, idx) => ({
       id,
-      url: editingListing.imageUrls?.[idx] || `/api/images/${id}`,
+      url: resolveAssetUrl(editingListing.imageUrls?.[idx] || `/api/images/${id}`),
     })),
   );
   const [newFiles, setNewFiles] = useState([]);

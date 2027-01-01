@@ -6,7 +6,12 @@ import AuthPage from './AuthPage';
 
 const AUTH_PATHS = new Set(['/login', '/signup', '/forgot-password']);
 
-export default function AuthFlow({ googleClientId = '', onAuthenticated }) {
+export default function AuthFlow({
+  googleClientId = '',
+  authConfigError = '',
+  onRefreshAuthConfig,
+  onAuthenticated,
+}) {
   const location = useLocation();
   const routerNavigate = useNavigate();
 
@@ -75,7 +80,27 @@ export default function AuthFlow({ googleClientId = '', onAuthenticated }) {
     }
   };
 
-  const handleGoogleClick = () => {
+  const handleGoogleClick = async () => {
+    if (onRefreshAuthConfig) {
+      setSubmitting(true);
+      try {
+        const result = await onRefreshAuthConfig();
+        if (result?.googleClientId) {
+          setMessage('Google Sign-In is ready. Tap the Google button below to continue.', 'success');
+          return;
+        }
+        if (result?.error) {
+          setMessage(result.error, 'error');
+          return;
+        }
+      } finally {
+        setSubmitting(false);
+      }
+    } else if (authConfigError) {
+      setMessage(authConfigError, 'error');
+      return;
+    }
+
     setMessage(
       'To enable Continue with Google, add GOOGLE_CLIENT_ID to .env (and allow http://localhost:5173 in Google Cloud Console), then restart the server.',
       'error',

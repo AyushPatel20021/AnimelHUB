@@ -42,6 +42,28 @@ Full-stack Animal-Hub marketplace and email-OTP authentication app built with Re
 - `npm run seed` — seed demo seller and 4 initial listings (idempotent)
 - `npm run lint` — run `oxlint`
 - `npm run build` — build production bundle
+- `npm run cap:sync` — build `dist/` and sync web assets into `android/`
+- `npm run cap:open` — open the Android Studio project in `android/`
+
+## Android App (Capacitor)
+
+The native Android project lives in `android/` and wraps the React/Vite app via Capacitor (`com.animalhub.app`).
+
+1. Install **Android Studio** (includes JDK and Android SDK) if not already installed.
+2. Start the backend server (`npm run server`) or deploy it to an HTTPS URL.
+3. Point the Android build to your backend using `VITE_API_BASE_URL` in `.env` (leave blank for web dev proxy):
+   - **Android Emulator**: `VITE_API_BASE_URL=http://10.0.2.2:5000`
+   - **Real Android phone (same Wi-Fi)**: `VITE_API_BASE_URL=http://<your-pc-lan-ip>:5000`
+   - **Production**: `VITE_API_BASE_URL=https://your-api-domain.com`
+4. Build and sync the web app into Android:
+   ```bash
+   npm run cap:sync
+   ```
+5. Open in Android Studio and run or build an APK/AAB:
+   ```bash
+   npm run cap:open
+   ```
+   In Android Studio: **Build → Build Bundle(s) / APK(s) → Build APK(s)**.
 
 ## Notes
 

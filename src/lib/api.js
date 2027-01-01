@@ -1,4 +1,93 @@
+import { Capacitor } from '@capacitor/core';
+
 const TOKEN_KEY = 'ah_session_token';
+const API_BASE_KEY = 'ah_api_base_url';
+const API_BASE_BUILD_KEY = 'ah_api_base_build_url';
+// Default backend server URL for Android builds when VITE_API_BASE_URL is not set.
+const DEFAULT_ANDROID_API_BASE_URL = 'http://10.186.153.104:5000';
+const BUILD_API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL ||
+  (Capacitor.isNativePlatform() ? DEFAULT_ANDROID_API_BASE_URL : '')
+).replace(/\/+$/, '');
+
+function normalizeBaseUrl(rawUrl) {
+  const trimmed = String(rawUrl || '').trim().replace(/\/+$/, '');
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return `http://${trimmed}`;
+}
+
+export function getApiBaseUrl() {
+  if (Capacitor.isNativePlatform()) {
+    try {
+      const savedBuildUrl = window.localStorage.getItem(API_BASE_BUILD_KEY);
+      if (savedBuildUrl !== BUILD_API_BASE_URL) {
+        window.localStorage.removeItem(API_BASE_KEY);
+        window.localStorage.setItem(API_BASE_BUILD_KEY, BUILD_API_BASE_URL);
+        return BUILD_API_BASE_URL;
+      }
+      const saved = window.localStorage.getItem(API_BASE_KEY);
+      if (saved) return normalizeBaseUrl(saved);
+    } catch {
+      // Ignore storage errors (private mode / quota).
+    }
+  }
+  return BUILD_API_BASE_URL;
+}
+
+export function setApiBaseUrl(rawUrl) {
+  const normalized = normalizeBaseUrl(rawUrl);
+  try {
+    window.localStorage.setItem(API_BASE_BUILD_KEY, BUILD_API_BASE_URL);
+    if (normalized) {
+      window.localStorage.setItem(API_BASE_KEY, normalized);
+    } else {
+      window.localStorage.removeItem(API_BASE_KEY);
+    }
+  } catch {
+    // Ignore storage errors (private mode / quota).
+  }
+  return normalized || BUILD_API_BASE_URL;
+}
+
+export function resolveApiUrl(path) {
+  if (!path || /^https?:\/\//i.test(path)) return path;
+  const baseUrl = getApiBaseUrl();
+  if (!baseUrl) return path;
+  return `${baseUrl}${path.startsWith('/') ? '' : '/'}${path}`;
+}
+
+export function resolveAssetUrl(url) {
+  if (!url || /^(https?:|blob:|data:)/i.test(url)) return url;
+  if (url.startsWith('/api/')) return resolveApiUrl(url);
+  return url;
+}
+
+function normalizeUser(user) {
+  if (!user) return user;
+  return {
+    ...user,
+    avatarUrl: resolveAssetUrl(user.avatarUrl),
+  };
+}
+
+function normalizeListing(listing) {
+  if (!listing) return listing;
+  return {
+    ...listing,
+    imageUrls: Array.isArray(listing.imageUrls)
+      ? listing.imageUrls.map(resolveAssetUrl)
+      : listing.imageUrls,
+  };
+}
+
+function normalizeUploadedImages(images) {
+  if (!Array.isArray(images)) return images;
+  return images.map((img) => ({
+    ...img,
+    url: resolveAssetUrl(img.url),
+  }));
+}
 
 export function getStoredToken() {
   try {
@@ -33,7 +122,7 @@ async function request(path, options = {}) {
 
   let response;
   try {
-    response = await fetch(path, {
+    response = await fetch(resolveApiUrl(path), {
       credentials: 'include',
       ...options,
       headers,
@@ -43,7 +132,12 @@ async function request(path, options = {}) {
           : options.body,
     });
   } catch {
-    const error = new Error('Cannot reach the API server. Start MongoDB and run npm run server.');
+    const baseUrl = getApiBaseUrl();
+    const error = new Error(
+      baseUrl
+        ? 'Cannot reach the Animal-Hub server. Please check your internet connection and try again.'
+        : 'Cannot reach the API server. Start MongoDB and run npm run server.',
+    );
     error.isNetworkError = true;
     throw error;
   }
@@ -65,6 +159,13 @@ async function request(path, options = {}) {
     error.status = response.status;
     error.data = data;
     throw error;
+  }
+
+  if (data && typeof data === 'object') {
+    if (data.user) data.user = normalizeUser(data.user);
+    if (data.listing) data.listing = normalizeListing(data.listing);
+    if (Array.isArray(data.listings)) data.listings = data.listings.map(normalizeListing);
+    if (Array.isArray(data.images)) data.images = normalizeUploadedImages(data.images);
   }
 
   return data;

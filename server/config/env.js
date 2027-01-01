@@ -37,10 +37,24 @@ const smtpFrom =
       ? `Animal-Hub <${rawSmtpUser}>`
       : 'Animal-Hub <no-reply@animal-hub.example>';
 
+const rawCorsOrigins = (process.env.CORS_ORIGIN || '').trim();
+const corsOrigins = [
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'https://localhost',
+  'http://localhost',
+  'capacitor://localhost',
+  ...rawCorsOrigins
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean),
+];
+
 export const env = {
   nodeEnv,
   isProduction,
   port: Number(process.env.PORT) || 5000,
+  corsOrigins: [...new Set(corsOrigins)],
   mongodbUri:
     process.env.MONGODB_URI ||
     process.env.MONGO_URI ||

@@ -1,0 +1,22 @@
+{
+  "appId": "com.animalhub.app",
+  "appName": "Animal-Hub",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https",
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true
+  },
+  "plugins": {
+    "StatusBar": {
+      "backgroundColor": "#ffffff",
+      "style": "LIGHT",
+      "overlaysWebView": false
+    },
+    "LocalNotifications": {
+      "iconColor": "#1f7333"
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "name": "Animal-Hub",
+  "short_name": "Animal-Hub",
+  "description": "Trusted marketplace for pets, livestock, and animal essentials.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f7faf5",
+  "theme_color": "#1f7333",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/favicon.jpeg",
+      "sizes": "192x192",
+      "type": "image/jpeg"
+    },
+    {
+      "src": "/favicon.jpeg",
+      "sizes": "512x512",
+      "type": "image/jpeg"
+    }
+  ]
+}

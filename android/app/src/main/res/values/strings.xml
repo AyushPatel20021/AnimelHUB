@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Animal-Hub</string>
+    <string name="title_activity_main">Animal-Hub</string>
+    <string name="package_name">com.animalhub.app</string>
+    <string name="custom_url_scheme">com.animalhub.app</string>
+</resources>

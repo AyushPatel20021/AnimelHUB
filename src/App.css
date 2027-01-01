@@ -193,6 +193,58 @@ button { cursor: pointer; }
   margin-top: 20px;
 }
 
+.ah-offline-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(18, 59, 42, 0.48);
+  backdrop-filter: blur(4px);
+}
+.ah-offline-card {
+  width: 100%;
+  max-width: 380px;
+  background: #fff;
+  border: 1px solid #e1e8e0;
+  border-radius: 20px;
+  padding: 28px 24px 24px;
+  text-align: center;
+  box-shadow: 0 20px 50px rgba(20, 41, 26, 0.22);
+}
+.ah-offline-icon {
+  width: 56px;
+  height: 56px;
+  margin: 0 auto 14px;
+  border-radius: 16px;
+  background: #fff0ea;
+  display: grid;
+  place-items: center;
+  font-size: 26px;
+}
+.ah-offline-card h2 {
+  margin: 0 0 8px;
+  color: #17231c;
+  font-size: 20px;
+  letter-spacing: -0.4px;
+}
+.ah-offline-card p {
+  margin: 0 0 18px;
+  color: #556159;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+.ah-offline-card .ah-offline-hint {
+  margin: -6px 0 16px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #fff0ea;
+  color: #a04a24;
+  font-size: 12px;
+  font-weight: 600;
+}
+
 @media (max-width: 1050px) {
   .hero-panel { width: 42%; padding: 38px 34px 28px; }
   .form-panel { width: 58%; padding: 40px 6%; }

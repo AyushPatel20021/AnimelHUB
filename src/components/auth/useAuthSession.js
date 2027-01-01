@@ -9,6 +9,22 @@ export function useAuthSession() {
   const [authReady, setAuthReady] = useState(false);
   const [sessionError, setSessionError] = useState('');
   const [googleClientId, setGoogleClientId] = useState('');
+  const [authConfigError, setAuthConfigError] = useState('');
+
+  const refreshAuthConfig = useCallback(async () => {
+    try {
+      const cfg = await api.getAuthConfig();
+      const nextClientId = cfg?.googleClientId || '';
+      setGoogleClientId(nextClientId);
+      setAuthConfigError('');
+      return { googleClientId: nextClientId, error: '' };
+    } catch (error) {
+      const msg = error?.message || 'Unable to reach the backend server.';
+      setGoogleClientId('');
+      setAuthConfigError(msg);
+      return { googleClientId: '', error: msg };
+    }
+  }, []);
 
   const restoreSession = useCallback(async () => {
     setSessionError('');
@@ -20,6 +36,10 @@ export function useAuthSession() {
 
       if (cfgRes.status === 'fulfilled') {
         setGoogleClientId(cfgRes.value.googleClientId || '');
+        setAuthConfigError('');
+      } else {
+        setGoogleClientId('');
+        setAuthConfigError(cfgRes.reason?.message || 'Unable to reach the backend server.');
       }
 
       if (meRes.status === 'fulfilled') {
@@ -69,6 +89,8 @@ export function useAuthSession() {
     sessionError,
     clearSessionError,
     googleClientId,
+    authConfigError,
+    refreshAuthConfig,
     restoreSession,
     logout,
     openAuthView,

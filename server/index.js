@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import cookieParser from 'cookie-parser';
 import express from 'express';
 import { rateLimit } from 'express-rate-limit';
@@ -13,6 +15,9 @@ import supportRoutes from './routes/support.js';
 import userRoutes from './routes/users.js';
 
 const app = express();
+
+// One proxy hop in production, so rate limits apply per visitor.
+if (env.isProduction) app.set('trust proxy', 1);
 
 app.use(express.json({ limit: '2mb' }));
 app.use(cookieParser());
@@ -54,6 +59,13 @@ app.use('/api/support', supportLimiter, supportRoutes);
 app.use('/api', (_req, res) => {
   res.status(404).json({ error: 'API endpoint not found.' });
 });
+
+// Serve the built website (`npm run build`). Other paths fall back to index.html.
+const distDir = fileURLToPath(new URL('../dist', import.meta.url));
+if (existsSync(distDir)) {
+  app.use(express.static(distDir));
+  app.get('/{*path}', (_req, res) => res.sendFile('index.html', { root: distDir }));
+}
 
 app.use((err, _req, res, _next) => {
   if (err?.code === 'LIMIT_FILE_SIZE') {

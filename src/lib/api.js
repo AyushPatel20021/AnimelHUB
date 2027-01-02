@@ -4,7 +4,7 @@ const TOKEN_KEY = 'ah_session_token';
 const API_BASE_KEY = 'ah_api_base_url';
 const API_BASE_BUILD_KEY = 'ah_api_base_build_url';
 // Default backend server URL for Android builds when VITE_API_BASE_URL is not set.
-const DEFAULT_ANDROID_API_BASE_URL = 'http://10.186.153.104:5000';
+const DEFAULT_ANDROID_API_BASE_URL = 'https://animelhub-production.up.railway.app';
 const BUILD_API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL ||
   (Capacitor.isNativePlatform() ? DEFAULT_ANDROID_API_BASE_URL : '')

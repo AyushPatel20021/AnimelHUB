@@ -1,4 +1,7 @@
+import fs from 'node:fs';
 import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import cookieParser from 'cookie-parser';
 import express from 'express';
 import { rateLimit } from 'express-rate-limit';
@@ -14,6 +17,13 @@ import supportRoutes from './routes/support.js';
 import userRoutes from './routes/users.js';
 
 const app = express();
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const distDir = path.resolve(__dirname, '../dist');
+const distIndexPath = path.join(distDir, 'index.html');
+
+if (env.isProduction) {
+  app.set('trust proxy', 1);
+}
 
 const allowedOrigins = new Set(env.corsOrigins);
 const LAN_ORIGIN_RE =
@@ -86,6 +96,17 @@ app.use('/api/support', supportLimiter, supportRoutes);
 app.use('/api', (_req, res) => {
   res.status(404).json({ error: 'API endpoint not found.' });
 });
+
+// Serve the built React frontend from the same URL in production (Render / Railway).
+if (env.isProduction && fs.existsSync(distIndexPath)) {
+  app.use(express.static(distDir));
+  app.use((req, res, next) => {
+    if (req.method === 'GET' && !req.path.startsWith('/api')) {
+      return res.sendFile(distIndexPath);
+    }
+    return next();
+  });
+}
 
 app.use((err, _req, res, _next) => {
   if (err?.code === 'LIMIT_FILE_SIZE') {

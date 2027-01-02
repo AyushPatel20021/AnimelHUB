@@ -1,5 +1,5 @@
 import nodemailer from 'nodemailer';
-import { env, hasSmtp } from '../config/env.js';
+import { env, hasEmailProvider, hasSmtp } from '../config/env.js';
 
 let transporter = null;
 
@@ -9,6 +9,9 @@ function getTransporter() {
       host: env.smtpHost,
       port: env.smtpPort,
       secure: env.smtpPort === 465,
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 15000,
       auth: {
         user: env.smtpUser,
         pass: env.smtpPass,
@@ -27,15 +30,113 @@ function escapeHtml(value) {
     .replaceAll("'", '&#39;');
 }
 
-export async function sendOtpEmail(email, otp, name = '', purpose = 'signup') {
-  if (!hasSmtp) {
-    const error = new Error(
-      'Email service is not configured. Set SMTP_USER (or EMAIL_USER) and a 16-character Google App Password in SMTP_PASS (or EMAIL_PASS) inside .env, then restart the server.',
-    );
-    error.statusCode = 503;
-    throw error;
+function makeMailerError(message, statusCode = 502) {
+  const err = new Error(message);
+  err.statusCode = statusCode;
+  err.expose = true;
+  return err;
+}
+
+async function sendViaBrevo({ to, subject, text, html, replyTo }) {
+  const payload = {
+    sender: {
+      name: env.emailFromName,
+      email: env.emailFromAddress,
+    },
+    to: [{ email: to }],
+    subject,
+    textContent: text,
+    htmlContent: html,
+  };
+  if (replyTo) {
+    payload.replyTo = { email: replyTo };
   }
 
+  const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: {
+      'api-key': env.brevoApiKey,
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(15000),
+  });
+
+  if (!res.ok) {
+    const errBody = await res.text().catch(() => '');
+    console.error(`[mailer] Brevo API error (${res.status}):`, errBody.slice(0, 240));
+    throw makeMailerError(
+      'Email provider (Brevo) rejected the request. Check BREVO_API_KEY and verify your sender email.',
+      502,
+    );
+  }
+  return 'brevo-api';
+}
+
+async function sendViaResend({ to, subject, text, html, replyTo }) {
+  const payload = {
+    from: env.smtpFrom,
+    to: [to],
+    subject,
+    text,
+    html,
+  };
+  if (replyTo) {
+    payload.reply_to = replyTo;
+  }
+
+  const res = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${env.resendApiKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(15000),
+  });
+
+  if (!res.ok) {
+    const errBody = await res.text().catch(() => '');
+    console.error(`[mailer] Resend API error (${res.status}):`, errBody.slice(0, 240));
+    throw makeMailerError(
+      'Email provider (Resend) rejected the request. Check RESEND_API_KEY and verified sender domain.',
+      502,
+    );
+  }
+  return 'resend-api';
+}
+
+async function deliverEmail({ to, subject, text, html, replyTo }) {
+  if (!hasEmailProvider) {
+    throw makeMailerError(
+      'Email service is not configured. Set BREVO_API_KEY (or RESEND_API_KEY) on Railway, or SMTP settings locally.',
+      503,
+    );
+  }
+
+  if (env.brevoApiKey) {
+    return sendViaBrevo({ to, subject, text, html, replyTo });
+  }
+  if (env.resendApiKey) {
+    return sendViaResend({ to, subject, text, html, replyTo });
+  }
+  if (!hasSmtp) {
+    throw makeMailerError('Email service is not configured.', 503);
+  }
+
+  await getTransporter().sendMail({
+    from: env.smtpFrom,
+    to,
+    replyTo,
+    subject,
+    text,
+    html,
+  });
+  return env.smtpHost;
+}
+
+export async function sendOtpEmail(email, otp, name = '', purpose = 'signup') {
   const isReset = purpose === 'reset';
   const cleanName = String(name || '').trim().slice(0, 80);
   const greetingText = cleanName ? `Hello ${cleanName},\n\n` : '';
@@ -53,8 +154,7 @@ export async function sendOtpEmail(email, otp, name = '', purpose = 'signup') {
     : 'If you did not request this registration, please ignore this email.';
 
   try {
-    await getTransporter().sendMail({
-      from: env.smtpFrom,
+    const provider = await deliverEmail({
       to: email,
       subject,
       text: `${greetingText}Your Animal-Hub OTP is ${otp}. It expires in 10 minutes. ${ignoreNote}`,
@@ -66,19 +166,25 @@ export async function sendOtpEmail(email, otp, name = '', purpose = 'signup') {
         <p style="color:#616b63;font-size:12px;margin:0;">This code expires in 10 minutes. ${ignoreNote}</p>
       </div>`,
     });
+    console.log(`[mailer] Sent OTP email via ${provider} to ${email}`);
+    return { deliveredViaSmtp: provider !== 'brevo-api' && provider !== 'resend-api', provider };
   } catch (err) {
+    if (err.expose) throw err;
     console.error('[mailer] Failed to send OTP email:', err.code || err.message);
-    const wrapped = new Error(
-      err.code === 'EAUTH'
-        ? 'Gmail rejected the SMTP login. Set SMTP_USER (or EMAIL_USER) to your Gmail address and SMTP_PASS (or EMAIL_PASS) to a 16-character Google App Password (with 2-Step Verification enabled).'
-        : 'Could not send OTP email right now. Check your SMTP settings in .env.',
-    );
-    wrapped.statusCode = 502;
-    throw wrapped;
+    if (err.code === 'EAUTH') {
+      throw makeMailerError(
+        'Gmail rejected the SMTP login. Verify SMTP_USER and your 16-character Google App Password.',
+        502,
+      );
+    }
+    if (err.code === 'ETIMEDOUT' || err.code === 'ENETUNREACH' || err.code === 'ECONNREFUSED') {
+      throw makeMailerError(
+        'Email server connection timed out. Railway Free/Hobby plans block SMTP ports (465/587) — add BREVO_API_KEY or RESEND_API_KEY on Railway.',
+        503,
+      );
+    }
+    throw makeMailerError('Could not send OTP email right now. Please try again later.', 502);
   }
-
-  console.log(`[mailer] Sent OTP email via ${env.smtpHost} to ${email}`);
-  return { deliveredViaSmtp: true };
 }
 
 export async function sendSupportEmail({
@@ -89,14 +195,6 @@ export async function sendSupportEmail({
   orderId = '',
   message,
 }) {
-  if (!hasSmtp) {
-    const error = new Error(
-      'Email service is not configured. Check SMTP settings in .env and restart the server.',
-    );
-    error.statusCode = 503;
-    throw error;
-  }
-
   const supportInbox = process.env.SUPPORT_EMAIL || env.smtpUser || 'animalhub.200211@gmail.com';
   const safeName = escapeHtml(userName);
   const safeEmail = escapeHtml(userEmail);
@@ -106,8 +204,7 @@ export async function sendSupportEmail({
   const safeMessage = escapeHtml(message).replaceAll('\n', '<br />');
 
   try {
-    await getTransporter().sendMail({
-      from: env.smtpFrom,
+    const provider = await deliverEmail({
       to: supportInbox,
       replyTo: userEmail,
       subject: `[Animal-Hub Support] ${topic}${orderId ? ` (${orderId})` : ''} - ${userName}`,
@@ -135,13 +232,17 @@ export async function sendSupportEmail({
         <p style="color:#616b63;font-size:11.5px;margin:14px 0 0;">Reply directly to this email to respond to ${safeName}.</p>
       </div>`,
     });
+    console.log(`[mailer] Sent support email (${topic}) via ${provider} to ${supportInbox}`);
+    return { deliveredViaSmtp: provider !== 'brevo-api' && provider !== 'resend-api', supportInbox, provider };
   } catch (err) {
+    if (err.expose) throw err;
     console.error('[mailer] Failed to send support email:', err.code || err.message);
-    const wrapped = new Error('Could not send your support email right now. Please try again.');
-    wrapped.statusCode = 502;
-    throw wrapped;
+    if (err.code === 'ETIMEDOUT' || err.code === 'ENETUNREACH' || err.code === 'ECONNREFUSED') {
+      throw makeMailerError(
+        'Email server connection timed out. Railway Free/Hobby plans block SMTP — add BREVO_API_KEY or RESEND_API_KEY on Railway.',
+        503,
+      );
+    }
+    throw makeMailerError('Could not send your support email right now. Please try again.', 502);
   }
-
-  console.log(`[mailer] Sent support email (${topic}) to ${supportInbox}`);
-  return { deliveredViaSmtp: true, supportInbox };
 }

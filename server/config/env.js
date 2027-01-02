@@ -36,6 +36,11 @@ const smtpFrom =
     : rawSmtpUser
       ? `Animal-Hub <${rawSmtpUser}>`
       : 'Animal-Hub <no-reply@animal-hub.example>';
+const brevoApiKey = (process.env.BREVO_API_KEY || '').trim();
+const resendApiKey = (process.env.RESEND_API_KEY || '').trim();
+const fromMatch = smtpFrom.match(/^(.*?)<([^>]+)>$/);
+const emailFromName = (fromMatch ? fromMatch[1] : 'Animal-Hub').trim() || 'Animal-Hub';
+const emailFromAddress = (fromMatch ? fromMatch[2] : smtpFrom).trim();
 
 const rawCorsOrigins = (process.env.CORS_ORIGIN || '').trim();
 const corsOrigins = [
@@ -73,6 +78,11 @@ export const env = {
   smtpUser: rawSmtpUser,
   smtpPass,
   smtpFrom,
+  brevoApiKey,
+  resendApiKey,
+  emailFromName,
+  emailFromAddress,
 };
 
 export const hasSmtp = Boolean(env.smtpHost && env.smtpUser && env.smtpPass);
+export const hasEmailProvider = Boolean(env.brevoApiKey || env.resendApiKey || hasSmtp);

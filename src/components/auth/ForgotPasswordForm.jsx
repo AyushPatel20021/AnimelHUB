@@ -18,8 +18,10 @@ export default function ForgotPasswordForm({
   const [resetOtpSent, setResetOtpSent] = useState(false);
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [sendingOtp, setSendingOtp] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const [cooldown, setCooldown] = useCooldown(0);
+  const busy = sendingOtp || resetting;
 
   const handleSendResetOtp = async () => {
     if (!isValidEmail(email)) {
@@ -27,7 +29,7 @@ export default function ForgotPasswordForm({
       return;
     }
 
-    setLoading(true);
+    setSendingOtp(true);
     try {
       const data = await api.sendForgotPasswordOtp(email);
       setResetOtpSent(true);
@@ -39,7 +41,7 @@ export default function ForgotPasswordForm({
       }
       onMessage(error.message, 'error');
     } finally {
-      setLoading(false);
+      setSendingOtp(false);
     }
   };
 
@@ -58,7 +60,7 @@ export default function ForgotPasswordForm({
       return;
     }
 
-    setLoading(true);
+    setResetting(true);
     try {
       const data = await api.resetPassword({
         email,
@@ -70,7 +72,7 @@ export default function ForgotPasswordForm({
     } catch (error) {
       onMessage(error.message, 'error');
     } finally {
-      setLoading(false);
+      setResetting(false);
     }
   };
 
@@ -83,9 +85,9 @@ export default function ForgotPasswordForm({
             className="otp-action-button"
             type="button"
             onClick={handleSendResetOtp}
-            disabled={loading || cooldown > 0}
+            disabled={busy || cooldown > 0}
           >
-            {loading && !resetOtpSent
+            {sendingOtp
               ? 'Sending…'
               : cooldown > 0
                 ? `Resend in ${cooldown}s`
@@ -169,9 +171,9 @@ export default function ForgotPasswordForm({
       <button
         className="submit-button"
         type="submit"
-        disabled={loading || !resetOtpSent}
+        disabled={busy || !resetOtpSent}
       >
-        {loading ? 'Resetting password…' : 'Reset password'}{' '}
+        {resetting ? 'Resetting password…' : 'Reset password'}{' '}
         <span aria-hidden="true">→</span>
       </button>
 

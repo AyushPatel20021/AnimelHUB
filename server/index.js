@@ -117,7 +117,7 @@ app.use((err, _req, res, _next) => {
   }
   const status = err?.statusCode || err?.status || 500;
   const message =
-    status >= 500 && env.isProduction
+    status >= 500 && env.isProduction && !err?.expose
       ? 'Internal server error.'
       : err?.message || 'Something went wrong.';
   if (status >= 500) {
